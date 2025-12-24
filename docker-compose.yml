@@ -1,0 +1,107 @@
+# Docker Compose cho QLDA - Ứng dụng Quản lý Dự án
+# Bao gồm: SQL Server, Backend API, Frontend
+
+version: '3.8'
+
+services:
+  # SQL Server Database
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: qlda-sqlserver
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=YourStrong@Password123
+      - MSSQL_PID=Express
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+      - ./backend/database:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "YourStrong@Password123" -C -Q "SELECT 1" || exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - qlda-network
+
+  # Database Initialization
+  db-init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: qlda-db-init
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    volumes:
+      - ./backend/database:/scripts
+    environment:
+      - ACCEPT_EULA=Y
+    command: >
+      /bin/bash -c "
+        echo 'Đợi SQL Server khởi động...';
+        sleep 10;
+        echo 'Tạo database QLDA...';
+        /opt/mssql-tools18/bin/sqlcmd -S sqlserver -U sa -P 'YourStrong@Password123' -C -Q 'CREATE DATABASE QLDA';
+        echo 'Chạy schema.sql...';
+        /opt/mssql-tools18/bin/sqlcmd -S sqlserver -U sa -P 'YourStrong@Password123' -C -d QLDA -i /scripts/schema.sql;
+        echo '✅ Database đã được khởi tạo thành công!';
+      "
+    networks:
+      - qlda-network
+
+  # Backend API (Node.js)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: qlda-backend
+    environment:
+      - DB_SERVER=sqlserver
+      - DB_PORT=1433
+      - DB_USER=sa
+      - DB_PASSWORD=YourStrong@Password123
+      - DB_NAME=QLDA
+      - PORT=3001
+    ports:
+      - "3001:3001"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - /app/node_modules
+    networks:
+      - qlda-network
+    restart: unless-stopped
+
+  # Frontend (React + Vite)
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: qlda-frontend
+    environment:
+      - VITE_API_URL=http://localhost:3001/api
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    volumes:
+      - .:/app
+      - /app/node_modules
+    networks:
+      - qlda-network
+    restart: unless-stopped
+
+volumes:
+  sqlserver_data:
+
+networks:
+  qlda-network:
+    driver: bridge
+
+
+
+
+

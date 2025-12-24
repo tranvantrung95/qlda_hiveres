@@ -1,0 +1,25 @@
+# Frontend Dockerfile - React + Vite
+FROM node:18-alpine
+
+# Tạo thư mục làm việc
+WORKDIR /app
+
+# Copy package files
+COPY package*.json ./
+
+# Cài đặt dependencies
+RUN npm install
+
+# Copy source code
+COPY . .
+
+# Expose port
+EXPOSE 5173
+
+# Khởi động Vite dev server (với host 0.0.0.0 để Docker có thể truy cập)
+CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+
+
+
+
+
